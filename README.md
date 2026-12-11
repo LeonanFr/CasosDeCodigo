@@ -1,94 +1,103 @@
-# 🕵️‍♂️ Casos de Código – API
+# Casos de Código
 
-**Casos de Código** é um *Serious Game* de investigação criminal onde o jogador assume o papel de um **analista forense digital**.  
-O diferencial? A principal ferramenta de investigação não é uma lupa, mas o **SQL**.
-
-Esta API orquestra **puzzles narrativos** onde cada pista deve ser extraída, filtrada ou organizada através de consultas a bancos de dados reais, transformando o aprendizado de banco de dados em uma experiência imersiva de *storytelling*.
+Plataforma de investigação criminal (Serious Game) em que consultas **SQL** reais funcionam como mecânica central para examinar pistas, cruzar álibis e solucionar casos narrativos nos modos individual, sala de prática e cooperativo em equipe.
 
 ---
 
-## 🚀 Tecnologias Utilizadas
+### Arquitetura do Ecossistema
 
-- **Linguagem:** Go (Golang)  
-  Alta performance para gerenciar sessões de jogo e concorrência.
+O repositório unifica a API em Go e o cliente web oficial via submódulo Git (`client/`):
 
-- **Banco de Dados Principal:** MongoDB (Atlas)  
-  Persistência de progressão, histórico de comandos e metadados dos casos.
+```text
+┌─────────────────────────────┐      REST / WebSockets      ┌──────────────────────────────────────┐
+│    Cliente Web (client/)    │ ◄─────────────────────────► │        API & Motor (Go)              │
+│  HTML · CSS · JS Vanilla    │                             │  HTTP · Brokers WS/Chat · JWT/Guest  │
+└─────────────────────────────┘                             └──────────┬───────────────────────────┘
+                                                                       │
+                                                       ┌───────────────┴───────────────┐
+                                                       ▼                               ▼
+                                            ┌─────────────────────┐         ┌─────────────────────┐
+                                            │  SQLite (In-Memory) │         │   MongoDB (Atlas)   │
+                                            │  Sandbox isolado    │         │  Progressão, logs   │
+                                            │  por sessão/caso    │         │  e metadados        │
+                                            └─────────────────────┘         └─────────────────────┘
+```
 
-- **Engine de Execução:** SQLite (*in-memory*)  
-  Cada sessão gera um banco relacional temporário e isolado para as queries do jogador (*sandbox*).
-
-- **Autenticação:**  
-  JWT para usuários registrados e suporte a *Guest Players* via identificadores únicos de sessão (`X-Guest-ID`).
-
----
-
-## 🧩 Como Funciona?
-
-O motor do jogo processa comandos através de um sistema de regras definido em arquivos JSON:
-
-- **Puzzles Lógicos**  
-  Desafios que exigem manipulação de dados através de comandos DML (`UPDATE`, `INSERT`, `DELETE`).
-
-- **Validação em Tempo Real**  
-  O sistema verifica o estado do SQLite após cada comando para validar se a solução foi atingida.
-
-- **Foco Narrativo**  
-  Sistema de *foco* (`CurrentFocus`) que integra a interação com o cenário (ex: *OLHAR QUADRO*) à lógica do banco de dados.
+- **Núcleo (`cmd/api/`, `internal/`):** Servidor em **Go** responsável pelo gerenciamento de sessões, comunicação em tempo real via WebSockets (`internal/ws`, `internal/chat`), integração de torneios e entrega dos recursos narrativos (`assets/cases/`).
+- **Motor SQL (`internal/engine/`, `internal/db/sqlite_factory.go`):** Instancia um banco relacional **SQLite em memória** temporário e isolado por sessão (*sandbox*), normaliza e valida consultas (`SELECT` e operações DML como `UPDATE`, `INSERT`, `DELETE`) em tempo real e vincula interações de cenário (`CurrentFocus`) ao estado do banco.
+- **Autenticação e Sessões:** Suporte a usuários registrados via **JWT** e a jogadores convidados (*Guest Players*) através do cabeçalho customizado `X-Guest-ID`.
+- **Cliente Oficial (`client/`):** Submódulo vinculado ao repositório [leovical/tcctextgame](https://github.com/leovical/tcctextgame), reunindo a interface investigativa, fluxo cooperativo, sala de prática e trilha sonora.
 
 ---
 
-## 📁 O Caso: O Assassinato do DBA
+### Casos e Telemetria
 
-No primeiro caso disponível, o jogador deve investigar a morte de **Marcos**, o DBA chefe de uma agência de inteligência.
-
-- **Investigação Forense**  
-  Análise de fios de cabelo (filtros de texto), pegadas (filtros numéricos) e projetos secretos (JOINs complexos).
-
-- **Persistência**  
-  Suporte total a jogadores convidados (*Guest*), mantendo o progresso entre sessões via cabeçalho customizado.
+- **Casos Investigativos:** Inclui histórias como *O Assassinato do DBA* (análise forense com filtros textuais, numéricos e `JOINs`), além dos arcos *Cronos* e *Whitmore*.
+- **Telemetria Educacional (`internal/models/telemetry.go`):** Registra erros recorrentes de sintaxe SQL, tempo médio de resolução, volume de tentativas e retenção entre sessões registradas e convidadas.
 
 ---
 
-## 🛠️ Instalação e Configuração
+### Estrutura do Repositório
 
-### Variáveis de Ambiente
-
-Para o funcionamento da API, é necessário configurar um ambiente contendo:
-
-- `JWT_SECRET`
-- `MONGO_URI` (MongoDB Atlas)
-- `MONGO_DB`
-- `PORT`
-
-### Execução
-
-O projeto utiliza módulos oficiais do Go.  
-Para rodar, basta garantir que as dependências foram baixadas e iniciar a aplicação através do arquivo principal na raiz do diretório.
-
----
-
-## 🔭 Telemetria Educacional
-
-O projeto permite a coleta de dados para análise pedagógica do aprendizado:
-
-- **Mapeamento de Erros**  
-  Identificação de falhas de sintaxe SQL recorrentes.
-
-- **Curva de Aprendizado**  
-  Tempo médio de resolução por puzzle e volume de tentativas.
-
-- **Engajamento**  
-  Análise de retenção de jogadores convidados vs. registrados.
+```text
+├── cmd/api/             # Ponto de entrada da aplicação Go
+├── config/              # Carregamento de variáveis de ambiente
+├── internal/
+│   ├── auth/            # Autenticação JWT, sessões Guest e middlewares
+│   ├── chat/            # Broker de mensagens em tempo real entre equipes
+│   ├── db/              # Persistência MongoDB e factory de instâncias SQLite in-memory
+│   ├── engine/          # Processador de regras, normalizador e validador SQL
+│   ├── handlers/        # Rotas HTTP, WebSockets, modos solo, prática e equipe
+│   ├── integration/     # Eventos e cliente de torneios/olimpíadas
+│   ├── models/          # Modelos de casos, progressão, sessões e telemetria
+│   └── ws/              # Broker de sincronização de estado via WebSocket
+├── assets/cases/        # Evidências visuais e recursos dos casos
+└── client/              # Submódulo Git — Cliente Web oficial (tcctextgame)
+```
 
 ---
 
-## 👤 Desenvolvedores
+### Instalação e Execução
 
-**Leonan Freitas**  
-https://github.com/LeonanFr
+#### 1. Clonar o repositório com o submódulo
+```bash
+git clone --recurse-submodules [https://github.com/LeonanFr/CasosDeCodigo.git](https://github.com/LeonanFr/CasosDeCodigo.git)
+cd CasosDeCodigo
+```
 
-Estudante de Engenharia de Software na UEPA, desenvolvedor de *Serious Games*.
+*(Caso já tenha clonado sem o submódulo, execute `git submodule update --init --recursive`.)*
 
-**Leonardo Victor**
-https://github.com/Leovical
+#### 2. Configurar variáveis de ambiente
+Defina as seguintes variáveis antes de iniciar a API:
+
+#### 2. Configurar variáveis de ambiente e banco de casos
+Defina as seguintes variáveis antes de iniciar a API:
+
+```env
+JWT_SECRET=sua_chave_secreta
+MONGO_URI=sua_string_de_conexao_mongodb
+MONGO_DB=casos_de_codigo
+PORT=8080
+```
+
+> **Nota sobre os casos investigativos:** Apenas os recursos visuais (`assets/cases/`) são versionados neste repositório. As definições narrativas, o SQL de inicialização do ambiente *sandbox* e os critérios de validação ficam armazenados no **MongoDB**. Ao subir uma instância própria, basta popular a coleção de casos seguindo o modelo definido em `internal/models/case.go`.
+
+#### 3. Executar a API (Go)
+```bash
+go mod download
+go run ./cmd/api
+```
+
+#### 4. Executar o Cliente Web (`client/`)
+Sirva o diretório `client/` via servidor HTTP local apontando `client/scripts/config.js` para o endereço da API:
+
+```bash
+npx serve client
+```
+
+---
+
+### Autores
+
+- **Leonan Freitas** — [GitHub](https://github.com/LeonanFr)
+- **Leonardo Victor** — [GitHub](https://github.com/Leovical)
